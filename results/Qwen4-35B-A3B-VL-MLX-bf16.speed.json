@@ -1,0 +1,24 @@
+{
+  "model": "Qwen4-35B-A3B-VL-MLX-bf16",
+  "size_gb": 112.0,
+  "speed": [
+    {
+      "prompt_tokens": 64,
+      "prefill_tps": 190.6,
+      "decode_tps": 46.6,
+      "peak_gb": 112.2
+    },
+    {
+      "prompt_tokens": 4096,
+      "prefill_tps": 2618.7,
+      "decode_tps": 43.3,
+      "peak_gb": 114.1
+    },
+    {
+      "prompt_tokens": 16384,
+      "prefill_tps": 2606.6,
+      "decode_tps": 42.7,
+      "peak_gb": 114.4
+    }
+  ]
+}

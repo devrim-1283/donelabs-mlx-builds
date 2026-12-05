@@ -125,4 +125,4 @@ Model load time in particular should be ignored: converted models loaded in abou
 because their files had just been written and were still in the page cache. A cold load
 from disk is substantially slower.
 
-Reproduce with [`scripts/bench_concurrency.py`](scripts/bench_concurrency.py).
+Reproduce with [`scripts/bench_concurrency.py`](../scripts/bench_concurrency.py).

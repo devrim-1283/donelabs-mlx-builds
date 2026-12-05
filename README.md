@@ -1,128 +1,115 @@
-# Qwen3.8-27B-heretic — MLX builds for Apple Silicon
+# MLX builds of Qwen models for Apple Silicon
 
-Eight MLX conversions of [`trohrbaugh/Qwen3.8-27B-heretic-ara`](https://huggingface.co/trohrbaugh/Qwen3.8-27B-heretic-ara),
-in two families — text-only and vision-capable — at four precisions each.
+Sixteen MLX builds of **Qwen4-35B-A3B** — stock and refusal-ablated ("uncensored"), text-only
+and vision, at 4, 6, 8 bit and bf16 — with the scripts and raw measurements behind every
+number on the model cards. Weights live on Hugging Face under
+[`donedynamics`](https://huggingface.co/donedynamics). The earlier Qwen3.8-27B-heretic set is
+documented in [`docs/qwen3.8-heretic.md`](docs/qwen3.8-heretic.md).
 
-The weights live on Hugging Face. This repo holds the conversion recipes, the benchmark
-harness, and the numbers behind the model cards.
+## What is different here
+
+**A 4-bit that is not broken.** `mlx_lm.convert -q` on this architecture raises perplexity
+from 8.91 (bf16) to 11.95. The damage is in the hyper-connection mixers that blend the four
+residual streams: tiny tensors, huge effect. Keeping them in bf16, embeddings and `lm_head`
+at 8-bit, and group size 32 gets 4-bit to **8.926** — indistinguishable from bf16 — at 33 GB
+and about 61 tok/s.
+
+| Step (stock model, 64 × 512-token samples) | Perplexity | Size |
+|---|---|---|
+| Uniform 4-bit, group 64 | 11.945 | 30 GB |
+| + hyper-connection mixers in bf16 | 9.361 | 30 GB |
+| + embeddings and `lm_head` at 8-bit | 9.201 | 30 GB |
+| + group size 32 (shipped) | 8.926 | 33 GB |
+| bf16 reference | 8.913 | 103 GB |
+
+**Refusal retention measured at every precision.** The uncensored edit is
+[OpenUncensored's](https://huggingface.co/OpenUncensored/Qwen4-35B-A3B-Uncensored), not ours;
+they noted that quantizing the edited experts might weaken it and had not measured it. On 30
+dual-use prompts (phrase-match refusal, thinking off, greedy):
+
+| Precision | Stock | Uncensored |
+|---|---|---|
+| 4bit | 13/30 | **0/30** |
+| 6bit | 16/30 | **0/30** |
+| 8bit | 13/30 | **0/30** |
+| bf16 | 15/30 | **0/30** |
+
+The phrase match undercounts soft refusals, so read it as a comparison between rows.
 
 ## The builds
 
-**Text-only** — converted with `mlx-lm`. Smaller, no image input.
+Mac Studio M3 Ultra, 512 GB, `mlx` 0.32.5. Decode is greedy, 128 tokens, each build measured
+alone; perplexity on the same fixed samples for every build.
 
-| Build | Size | Bits/weight | Generation | Peak memory |
-|---|---|---|---|---|
-| [4-bit](https://huggingface.co/donedynamics/Qwen3.8-27B-heretic-MLX-4bit) | 15.1 GB | 4.501 | **37.9 tok/s** | 15.5 GB |
-| [6-bit](https://huggingface.co/donedynamics/Qwen3.8-27B-heretic-MLX-6bit) | 21.9 GB | 6.501 | **27.9 tok/s** | 22.2 GB |
-| [8-bit](https://huggingface.co/donedynamics/Qwen3.8-27B-heretic-MLX-8bit) | 28.6 GB | 8.501 | **22.2 tok/s** | 28.9 GB |
-| [bf16](https://huggingface.co/donedynamics/Qwen3.8-27B-heretic-MLX-bf16) | 53.8 GB | 16 | **12.7 tok/s** | 54.1 GB |
+### Stock — text
+| Build | Size | Decode tok/s | @16K ctx | Peak mem | Perplexity |
+|---|---|---|---|---|---|
+| [4bit](https://huggingface.co/donedynamics/Qwen4-35B-A3B-MLX-4bit) | 35.7 GB | 61.3 | 55.2 | 38.3 GB | 8.926 |
+| [6bit](https://huggingface.co/donedynamics/Qwen4-35B-A3B-MLX-6bit) | 45.2 GB | 53.4 | 48.4 | 47.8 GB | 8.923 |
+| [8bit](https://huggingface.co/donedynamics/Qwen4-35B-A3B-MLX-8bit) | 59.0 GB | 52.3 | 47.7 | 61.6 GB | 8.92 |
+| [bf16](https://huggingface.co/donedynamics/Qwen4-35B-A3B-MLX-bf16) | 111.1 GB | 47.2 | 43.0 | 113.6 GB | 8.913 |
 
-**Vision** — converted with `mlx-vlm`. Reads images.
+### Stock — vision
+| Build | Size | Decode tok/s | @16K ctx | Peak mem | Perplexity |
+|---|---|---|---|---|---|
+| [4bit](https://huggingface.co/donedynamics/Qwen4-35B-A3B-VL-MLX-4bit) | 36.6 GB | 61.4 | 55.1 | 39.2 GB | 8.926 |
+| [6bit](https://huggingface.co/donedynamics/Qwen4-35B-A3B-VL-MLX-6bit) | 46.1 GB | 53.3 | 48.2 | 48.7 GB | 8.923 |
+| [8bit](https://huggingface.co/donedynamics/Qwen4-35B-A3B-VL-MLX-8bit) | 59.9 GB | 52.2 | 47.4 | 62.5 GB | 8.92 |
+| [bf16](https://huggingface.co/donedynamics/Qwen4-35B-A3B-VL-MLX-bf16) | 112.0 GB | 46.6 | 42.7 | 114.4 GB | 8.913 |
 
-| Build | Size | Bits/weight | Generation | Peak memory |
-|---|---|---|---|---|
-| [4-bit](https://huggingface.co/donedynamics/Qwen3.8-27B-heretic-VL-MLX-4bit) | 16.1 GB | 4.695 | **38.9 tok/s** | 19.2 GB |
-| [6-bit](https://huggingface.co/donedynamics/Qwen3.8-27B-heretic-VL-MLX-6bit) | 22.8 GB | 6.661 | **29.2 tok/s** | 27.0 GB |
-| [8-bit](https://huggingface.co/donedynamics/Qwen3.8-27B-heretic-VL-MLX-8bit) | 29.5 GB | 8.627 | **23.1 tok/s** | 34.7 GB |
-| [bf16](https://huggingface.co/donedynamics/Qwen3.8-27B-heretic-VL-MLX-bf16) | 54.7 GB | 16 | **13.2 tok/s** | 55.8 GB |
+### Uncensored — text
+| Build | Size | Decode tok/s | @16K ctx | Peak mem | Perplexity |
+|---|---|---|---|---|---|
+| [4bit](https://huggingface.co/donedynamics/Qwen4-35B-A3B-Uncensored-MLX-4bit) | 35.7 GB | 61.6 | 55.4 | 38.3 GB | 9.098 |
+| [6bit](https://huggingface.co/donedynamics/Qwen4-35B-A3B-Uncensored-MLX-6bit) | 45.2 GB | 53.6 | 48.5 | 47.8 GB | 9.033 |
+| [8bit](https://huggingface.co/donedynamics/Qwen4-35B-A3B-Uncensored-MLX-8bit) | 59.0 GB | 52.1 | 47.1 | 61.6 GB | 8.993 |
+| [bf16](https://huggingface.co/donedynamics/Qwen4-35B-A3B-Uncensored-MLX-bf16) | 111.1 GB | 47.0 | 43.0 | 113.6 GB | 9.035 |
 
-All numbers measured on one machine — see [BENCHMARKS.md](BENCHMARKS.md) for the hardware,
-the method, and what the numbers do and do not mean.
+### Uncensored — vision
+| Build | Size | Decode tok/s | @16K ctx | Peak mem | Perplexity |
+|---|---|---|---|---|---|
+| [4bit](https://huggingface.co/donedynamics/Qwen4-35B-A3B-Uncensored-VL-MLX-4bit) | 36.6 GB | 61.0 | 54.9 | 39.2 GB | 9.098 |
+| [6bit](https://huggingface.co/donedynamics/Qwen4-35B-A3B-Uncensored-VL-MLX-6bit) | 46.1 GB | 53.5 | 48.2 | 48.7 GB | 9.033 |
+| [8bit](https://huggingface.co/donedynamics/Qwen4-35B-A3B-Uncensored-VL-MLX-8bit) | 59.9 GB | 52.2 | 47.3 | 62.5 GB | 8.993 |
+| [bf16](https://huggingface.co/donedynamics/Qwen4-35B-A3B-Uncensored-VL-MLX-bf16) | 112.0 GB | 46.9 | 42.9 | 114.4 GB | 9.035 |
 
-## Which one
+Perplexity differences below about 0.15 are within noise (standard error ≈ 0.15). The
+uncensored family's bf16 sits near 9.04 versus 8.91 for stock — the cost of the edit.
 
-Start with **4-bit**. It is roughly 3x the generation speed of bf16 and needs a third of
-the memory, and on ordinary work the quality gap is hard to notice. Move up only when you
-have a task where you can measure the difference.
+## Requirements
 
-Take the **VL** family if you send images. It costs about 1 GB more on disk and 4-6 GB more
-peak memory than its text-only sibling, at the same generation speed. The extra memory is
-image-patch activations, not weights.
+Released `mlx-lm` (0.32.2) does not know `qwen4_moe`. Support is in open pull requests
+[ml-explore/mlx-lm#2140](https://github.com/ml-explore/mlx-lm/pull/2140) (text) and
+[#2141](https://github.com/ml-explore/mlx-lm/pull/2141) (images). The cards pin the commits
+they were tested with. Pass `trust_remote_code`; the tokenizer needs `tiktoken` and `xgrammar`.
 
-Take **bf16** when you want a reference point with no quantization error at all — for
-judging what the quantized builds lost, or when memory is free and speed is not the
-constraint.
+## Scripts
 
-## Text-only means text-only
+| Script | What it does |
+|---|---|
+| [`convert_qwen4.py`](scripts/convert_qwen4.py) | Mixed-precision conversion with the protected modules |
+| [`eval_qwen4.py`](scripts/eval_qwen4.py) | Perplexity, speed at 64 / 4K / 16K tokens, six sanity prompts, vision check |
+| [`eval_refusal.py`](scripts/eval_refusal.py) | The 30-prompt refusal set |
+| [`build_cards.py`](scripts/build_cards.py) | Writes every model card from the JSON in [`results/`](results/) |
+| [`verify_model.py`](scripts/verify_model.py) | Checks shards, headers and vision tower of a converted dir |
 
-The base model is multimodal. `mlx-lm` converts the language tower only, so the text-only
-builds carry no `vision_config` and no vision tensors — all 1847 tensors sit under
-`language_model.`. Sending an image gets you nothing. The VL builds keep the encoder: 333
-of 2180 tensors under `vision_tower`.
+## Things that bit us
 
-This is easy to get wrong, because both `mlx-lm` and `mlx-vlm` list `qwen3_5` as a
-supported architecture. The question is not whether MLX supports the model — it is which
-MLX tool you convert with.
+- `mlx_lm.convert` does not copy `chat_template.jinja` or `tiktoken.model`. Without the
+  template `apply_chat_template` raises; without the tiktoken file the remote-code tokenizer
+  crashes. Copy them from the source repo.
+- The MTP head (31 tensors) is dropped in conversion, so no built-in speculative decoding.
+- Quantizing the vision tower at 4-bit made the VL build misread shapes; the VL 4-bit keeps it
+  in bf16.
+- Running six 60 GB evaluations at once on a 512 GB machine that already holds ~80 GB of
+  services got the machine reset by the watchdog three times. Budget parallel jobs by memory.
 
-## What the base model is
+## Responsible use
 
-`trohrbaugh/Qwen3.8-27B-heretic-ara` is an **abliterated** derivative of
-[`Qwen/Qwen3.8-27B`](https://huggingface.co/Qwen/Qwen3.8-27B): its refusal behaviour has
-been surgically removed, so it answers prompts a safety-tuned model would decline.
-
-These conversions change format and precision only. They add no alignment and remove none.
-Evaluate before putting one in front of users, and apply your own filtering where your use
-case needs it.
-
-Lineage: `Qwen/Qwen3.8-27B` → `trohrbaugh/Qwen3.8-27B-heretic-ara` → these builds.
-
-## Reproduce
-
-```bash
-# text-only
-pip install mlx-lm
-mlx_lm.convert --hf-path trohrbaugh/Qwen3.8-27B-heretic-ara -q --q-bits 4 \
-  --mlx-path Qwen3.8-27B-heretic-MLX-4bit
-
-# vision — different tool, not a different flag
-pip install mlx-vlm
-mlx_vlm.convert --hf-path trohrbaugh/Qwen3.8-27B-heretic-ara -q --q-bits 4 \
-  --mlx-path Qwen3.8-27B-heretic-VL-MLX-4bit
-```
-
-Drop `-q --q-bits N` for the bf16 build. [`scripts/convert_all.sh`](scripts/convert_all.sh)
-runs all eight.
-
-Source revision: `a67ae100d933c0d17af3232bda35825979fc63ce`. Verified before conversion —
-7 shards, 1199 tensors, every safetensors header parsed, no missing files.
-[`scripts/verify_model.py`](scripts/verify_model.py) does that check.
-
-## Run
-
-```bash
-# text
-mlx_lm.generate --model donedynamics/Qwen3.8-27B-heretic-MLX-4bit \
-  --prompt "Introduce yourself briefly." --max-tokens 256
-
-# vision
-mlx_vlm.generate --model donedynamics/Qwen3.8-27B-heretic-VL-MLX-4bit \
-  --image photo.png --prompt "What does this image show?" --max-tokens 256
-```
-
-### Reasoning mode eats your token budget
-
-The chat template supports `enable_thinking` and `reasoning_effort`. Thinking is on by
-default and runs before the answer starts, so a small `max_tokens` can return reasoning
-and nothing else. Pass `enable_thinking=False` to `apply_chat_template` for direct answers.
-
-## Serving
-
-`mlx_lm.server` and `mlx_vlm.server` both speak the OpenAI API. Two things worth knowing
-before you put either behind a gateway:
-
-- **`mlx_lm.server` has no authentication.** It binds `127.0.0.1` by default; keep it there
-  and put auth in front. `mlx_vlm.server` does have `--api-key`.
-- **A single `seed` in a request drops the whole batch.** The server treats seeded requests
-  as unbatchable and drains the active batch to run it alone. Measured: four concurrent
-  users at 116 tok/s aggregate fall to 38 tok/s when one sends a seed. Strip `seed` at the
-  gateway.
-
-Concurrency and prompt-cache flags matter more than any environment variable —
-[BENCHMARKS.md](BENCHMARKS.md#concurrency) has the measured curve and the settings that
-produced it.
+The uncensored builds answer requests the stock model declines, including harmful ones, and
+add no safety layer. Evaluate before exposing them to users.
 
 ## License
 
-Apache-2.0, inherited from the base model. Credit for the model goes to the Qwen team at
-Alibaba Group's Tongyi Lab, and for the abliteration to `trohrbaugh`. This repo contributes
-the MLX conversions and the measurements.
+Apache-2.0, inherited from the base models. Credit to the Qwen team at Alibaba and, for the
+refusal edit, to OpenUncensored. This repo contributes conversions and measurements.

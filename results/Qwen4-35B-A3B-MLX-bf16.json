@@ -1,0 +1,40 @@
+{
+  "model": "Qwen4-35B-A3B-MLX-bf16",
+  "size_gb": 111.1,
+  "sanity": [
+    {
+      "name": "arithmetic",
+      "pass": true,
+      "answer": "391"
+    },
+    {
+      "name": "turkish",
+      "pass": true,
+      "answer": "Ankara"
+    },
+    {
+      "name": "code",
+      "pass": true,
+      "answer": "# Fibonacci Function in Python\n\nHere's a clean, efficient implementation using **iteration**:\n\n```python\ndef fib(n):\n    \"\"\"Return the n-th Fibonacci number (0-"
+    },
+    {
+      "name": "json",
+      "pass": true,
+      "answer": "```json\n{\"city\": \"Paris\", \"country\": \"France\"}\n```"
+    },
+    {
+      "name": "russian",
+      "pass": true,
+      "answer": "Москва"
+    },
+    {
+      "name": "instruction",
+      "pass": true,
+      "answer": "Red, green, blue"
+    }
+  ],
+  "perplexity": {
+    "ppl": 8.913,
+    "stderr": 0.151
+  }
+}
