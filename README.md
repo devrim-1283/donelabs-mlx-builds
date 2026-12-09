@@ -6,6 +6,13 @@ number on the model cards. Weights live on Hugging Face under
 [`donedynamics`](https://huggingface.co/donedynamics). The earlier Qwen3.8-27B-heretic set is
 documented in [`docs/qwen3.8-heretic.md`](docs/qwen3.8-heretic.md).
 
+**December 2026: every build drafts.** The Qwen4 and Qwen3.8 repos were updated in place with their MTP heads
+working in oMLX: Qwen4 decodes 1.5-2.0x faster (87-96% of drafts accepted, greedy output unchanged), the
+dense Qwen3.8 27B 2.6-3.7x. Every build was re-measured by one test standard
+([`docs/test-standard.md`](docs/test-standard.md)). The same work covers our Inkling 2 Mini and Kimi K3.1
+builds, which need DSpark drafters: a config fix for Inkling and an oMLX patch for Kimi, both still being
+measured. Details, tables and what broke along the way: [`docs/speculative-decoding.md`](docs/speculative-decoding.md).
+
 ## What is different here
 
 **A 4-bit that is not broken.** `mlx_lm.convert -q` on this architecture raises perplexity
@@ -105,6 +112,9 @@ Released `mlx-lm` (0.32.2) does not know `qwen4_moe`. Support is in open pull re
 [#2141](https://github.com/ml-explore/mlx-lm/pull/2141) (images). The cards pin the commits
 they were tested with. Pass `trust_remote_code`; the tokenizer needs `tiktoken` and `xgrammar`.
 
+Speculative decoding with the MTP heads needs [oMLX](https://github.com/jundot/omlx) 0.8.6rc1 or later; mlx-lm
+and mlx-vlm load the same checkpoints and ignore the head.
+
 ## Scripts
 
 | Script | What it does |
@@ -116,13 +126,22 @@ they were tested with. Pass `trust_remote_code`; the tokenizer needs `tiktoken` 
 | [`abliterate_qwen4.py`](scripts/abliterate_qwen4.py) | DD-Uncensored: refusal directions, strength search against KL, and the HF-weight edit |
 | [`build_cards.py`](scripts/build_cards.py) | Writes every model card from the JSON in [`results/`](results/) |
 | [`verify_model.py`](scripts/verify_model.py) | Checks shards, headers and vision tower of a converted dir |
+| [`mtp/to_runtime_layout_mtp.py`](scripts/mtp/to_runtime_layout_mtp.py) | Qwen4: rewrite a build into oMLX's runtime layout and add the MTP head, optionally quantized |
+| [`mtp/add_mtp_qwen38.py`](scripts/mtp/add_mtp_qwen38.py) | Qwen3.8: add the MTP head as one extra shard |
+| [`mtp/add_dspark_inkling.py`](scripts/mtp/add_dspark_inkling.py) | Inkling 2: add the DSpark drafter and the expert-format keys oMLX needs |
+| [`omlx/patches/kimi_dspark.py`](omlx/patches/kimi_dspark.py) | oMLX patch: Kimi K3.1 as a DSpark target, with KDA rollback; [`omlx_launch.py`](omlx/omlx_launch.py) starts oMLX with it |
 
 ## Things that bit us
 
 - `mlx_lm.convert` does not copy `chat_template.jinja` or `tiktoken.model`. Without the
   template `apply_chat_template` raises; without the tiktoken file the remote-code tokenizer
   crashes. Copy them from the source repo.
-- The MTP head (31 tensors) is dropped in conversion, so no built-in speculative decoding.
+- The MTP head (31 tensors) is dropped in conversion. Added back in mlx-lm's layout it loads without error and
+  every draft is rejected; in oMLX's runtime layout it accepts about 90%. A bf16 head in a 4-bit build made decoding
+  slower than no head at all; quantized with the build it is 1.6x faster. See
+  [`docs/speculative-decoding.md`](docs/speculative-decoding.md).
+- The first draft-and-verify cycle on a fresh server compiles kernels for about a second. Measure without a warm-up
+  and a 1.5x speedup reads as 0.8x.
 - Quantizing the vision tower at 4-bit made the VL build misread shapes; the VL 4-bit keeps it
   in bf16.
 - Running six 60 GB evaluations at once on a 512 GB machine that already holds ~80 GB of

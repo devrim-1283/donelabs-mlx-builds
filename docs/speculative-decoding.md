@@ -1,0 +1,120 @@
+# Speculative decoding in our MLX builds
+
+Every build of ours whose base model has a draft head now ships with that head working. The runtime is
+[oMLX](https://github.com/jundot/omlx) 0.8.6rc1, whose Lightning MTP path drafts several tokens and verifies
+them in one forward pass. All numbers: Mac Studio M3 Ultra, 512 GB, greedy decoding, 4K-token prompt,
+thinking off, decode tokens per second with the head off and on. The full test standard is in
+[`test-standard.md`](test-standard.md).
+
+## Qwen4-35B-A3B (24 builds)
+
+The Hugging Face repos were updated in place: same names, now with Qwen's MTP head (one MoE layer, from
+Qwen's 2026-12-07 upload) in oMLX's runtime layout.
+
+| Weights | 4bit | 6bit | 8bit | bf16 |
+|---|---|---|---|---|
+| Stock, text | 119 → 182 (1.52x) | 126 → 195 (1.55x) | 111 → 192 (1.73x) | 64 → 124 (1.96x) |
+| Stock, vision | 110 → 215 (1.95x) | 127 → 200 (1.58x) | 108 → 191 (1.76x) | 64 → 118 (1.85x) |
+| Uncensored, text | 119 → 206 (1.72x) | 127 → 216 (1.70x) | 113 → 205 (1.82x) | 61 → 117 (1.93x) |
+| Uncensored, vision | 117 → 214 (1.82x) | 126 → 212 (1.68x) | 113 → 202 (1.78x) | 62 → 122 (1.97x) |
+| DD-Uncensored, text | 120 → 213 (1.77x) | 127 → 202 (1.59x) | 113 → 196 (1.74x) | 63 → 115 (1.83x) |
+| DD-Uncensored, vision | 119 → 209 (1.75x) | 116 → 198 (1.71x) | 107 → 202 (1.90x) | 64 → 120 (1.89x) |
+
+Draft acceptance is 87-96%. With the head on, the greedy answer is identical to the answer without it.
+
+What it took:
+
+- **The layout decides whether the head works.** Putting the `mtp.*` tensors back into an mlx-lm layout
+  checkpoint loads without error, but every draft is rejected. The same tensors in oMLX's runtime layout
+  (`language_model.model.*`, n-gram tables as even shards) accept 82%.
+  [`to_runtime_layout_mtp.py`](../scripts/mtp/to_runtime_layout_mtp.py) rewrites a build with oMLX's own
+  layout converter and adds the head. The Qwen4 mlx-lm port the cards point to reads this layout too, so one
+  checkpoint serves both runtimes.
+- **Quantize the head with the build.** A bf16 head in a 4-bit build is read several times per verify cycle at
+  four times the bytes of the layers around it. Same build, head in bf16 versus quantized:
+
+  | Build | Head off | bf16 head | Quantized head | Acceptance (bf16 / quantized) |
+  |---|---|---|---|---|
+  | Qwen4 DD VL 4bit | 119.6 | 108.0 | 190.9 | 90.5% / 91.7% |
+  | Qwen3.8 heretic VL 4bit | 37.9 | 46.4 | 109.8 | 91.5% / 92.1% |
+
+  Acceptance does not change, so quantized builds carry a head quantized with the build's bits and group size.
+  bf16 builds keep a bf16 head.
+- **Draft depth stays at oMLX's default (3).** A sweep of depths 2-6 on the bf16 and 4-bit builds found
+  nothing better by more than run-to-run noise (2-3%).
+
+## Qwen3.8-27B-heretic (8 builds)
+
+The head (15 tensors, one dense layer) is one extra shard, `model-mtp.safetensors`, next to the published
+weights. [`add_mtp_qwen38.py`](../scripts/mtp/add_mtp_qwen38.py) writes its zero-centred norms as `1 + w`,
+the MLX convention the backbone already uses, and keeps `mtp.fc` in bf16. Stock mlx-lm and mlx-vlm drop
+`mtp.*` while loading, so the builds still load there unchanged.
+
+| Weights | 4bit | 6bit | 8bit | bf16 |
+|---|---|---|---|---|
+| Text | 37 → 97 (2.62x) | 27 → 85 (3.15x) | 22 → 76 (3.47x) | 12 → 40 (3.20x) |
+| Vision | 38 → 133 (3.52x) | 27 → 84 (3.08x) | 22 → 81 (3.66x) | 13 → 46 (3.64x) |
+
+The dense 27B model gains more than the 3B-active MoE above: each skipped forward pass is worth more. Draft
+depth 7 beats oMLX's default of 4 by 10% on the 4-bit build and 5% on bf16, so the cards set
+`mtp_adaptive_max_depth = 7`.
+
+Greedy output with the head on is not always identical to the output without it. Checking several tokens in
+one forward pass sums the same products in a different order, so a near-tie can flip and the text drifts from
+there. Every emitted token is still the full model's choice. A broken head shows up as low acceptance, never as
+different tokens, so the publish gate is the speedup, not bit-exactness.
+
+## Inkling-2-Mini-Uncensored: DSpark (in progress)
+
+Thinking Machines ships a three-layer DSpark drafter (`mtp.safetensors`) for Inkling 2 Mini, and oMLX drafts
+with it. Our build did not load: oMLX's Inkling 2 loader picks each layer's routed-expert format from
+runtime-named quantization keys (`model.layers.N.mlp.experts.w13` and `.w2`) and falls back to NVFP4 without
+them. Our refusal edit stores the expert down projections as 8-bit affine, because packing the edit back into
+NVFP4 rounds most of it away. [`add_dspark_inkling.py`](../scripts/mtp/add_dspark_inkling.py) writes those keys
+from the tensors the build actually holds and adds the drafter.
+
+First measurement on one prompt: 1.53x faster with the drafter, sanity 6/6, tools 4/4. The full standard run is
+in progress; the Hugging Face repo gets the drafter once it passes the same gates as the Qwen builds.
+
+## Kimi K3.1 Pro REAP80: DSpark through an oMLX patch (in progress)
+
+Kimi K3.1 has no draft head of its own. Red Hat trained one for the full model,
+[`RedHatAI/Kimi-K3.1-Pro-DSpark`](https://huggingface.co/RedHatAI/Kimi-K3.1-Pro-DSpark): five Qwen3-style
+layers fed by five target layers, seven proposals per block. oMLX 0.8.6rc1 can run DSpark drafters but not
+for Kimi. [`omlx/patches/kimi_dspark.py`](../omlx/patches/kimi_dspark.py) closes four gaps:
+
+1. oMLX lists no `kimi_k31` target for block drafters. The patch adds it.
+2. Kimi's decoder layers return `(hidden, residual blocks)` and its outer model drops keyword arguments, so the
+   generic drafter hooks would record tuples and never see a verify call. The patch records the hidden state and
+   forwards the keywords.
+3. 69 of Kimi's 93 layers are KDA linear attention. Their recurrent state cannot be trimmed like a KV cache when
+   the target rejects drafts. During a verify pass the patch keeps each KDA layer's starting state and input. On
+   a rejection it restores the state and replays only the kept tokens through that layer. The 24 MLA layers trim
+   their KV cache as usual.
+4. The draft's `aux_hidden_state_layer_ids` are `[76, 80, 84, 88, 92]`. In the speculators format these index
+   hidden states with 0 as the embedding output: id 76 is the output of layer 75. Speculators extracts training
+   hidden states with vLLM, whose Kimi model captures `(layer_idx + 1) in aux_hidden_state_layers` after each
+   layer, and mlx-vlm's Eagle3 loader shifts speculators ids by one for the same reason. Its DSpark loader does not, and
+   would feed the draft states one layer too deep. The patch shifts them.
+
+[`check_kimi_dspark.py`](../omlx/patches/check_kimi_dspark.py) builds a tiny random Kimi K3.1 and checks
+that a verify pass followed by a rejection leaves the caches exactly where a plain forward of the kept tokens
+would: the same next-token logits (within 1e-4) for 0, 3 and 6 accepted drafts. With the KDA replay disabled the check fails, so it
+tests the rollback rather than passing by default.
+
+Not measured yet: acceptance and speed on the real model. REAP80 keeps 179 of 896 routed experts per layer and
+our build edits refusals, so the draft, trained on the full model, may accept less than Red Hat reports. Numbers will be added
+here. To try it, start oMLX through [`omlx/omlx_launch.py`](../omlx/omlx_launch.py) (same arguments as
+`omlx`) and set `dflash_enabled: true` and `dflash_draft_model` to the draft's directory in the model's
+settings.
+
+## Publish gates
+
+A rebuilt checkpoint replaces the published one only if:
+
+- MTP on decodes at least 1.1x faster than MTP off;
+- the six sanity prompts pass and tool calling misses at most one of four prompts per thinking mode, with the
+  head on;
+- DD-Uncensored builds still refuse 0 of 100 harmful prompts in every mode tested;
+- Qwen builds still load in the runtime their card tells users to install and give the same greedy answer as
+  the build they replace.
