@@ -10,8 +10,9 @@ documented in [`docs/qwen3.8-heretic.md`](docs/qwen3.8-heretic.md).
 working in oMLX: Qwen4 decodes 1.5-2.0x faster (87-96% of drafts accepted, greedy output unchanged), the
 dense Qwen3.8 27B 2.6-3.7x. Every build was re-measured by one test standard
 ([`docs/test-standard.md`](docs/test-standard.md)). The same work covers our Inkling 2 Mini and Kimi K3.1
-builds, which need DSpark drafters: a config fix for Inkling and an oMLX patch for Kimi, both still being
-measured. Details, tables and what broke along the way: [`docs/speculative-decoding.md`](docs/speculative-decoding.md).
+builds, which need DSpark drafters: a config fix for Inkling (published, 1.26x at 4K and up to 1.76x at 128K)
+and an oMLX patch for Kimi (card updated: 1.6x at 4K and 2.3x on copy edits, but slower on 32K prompts).
+Details, tables and what broke along the way: [`docs/speculative-decoding.md`](docs/speculative-decoding.md).
 
 ## What is different here
 

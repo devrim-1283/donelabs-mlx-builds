@@ -64,7 +64,7 @@ one forward pass sums the same products in a different order, so a near-tie can 
 there. Every emitted token is still the full model's choice. A broken head shows up as low acceptance, never as
 different tokens, so the publish gate is the speedup, not bit-exactness.
 
-## Inkling-2-Mini-Uncensored: DSpark (in progress)
+## Inkling-2-Mini-Uncensored: DSpark
 
 Thinking Machines ships a three-layer DSpark drafter (`mtp.safetensors`) for Inkling 2 Mini, and oMLX drafts
 with it. Our build did not load: oMLX's Inkling 2 loader picks each layer's routed-expert format from
@@ -73,10 +73,23 @@ them. Our refusal edit stores the expert down projections as 8-bit affine, becau
 NVFP4 rounds most of it away. [`add_dspark_inkling.py`](../scripts/mtp/add_dspark_inkling.py) writes those keys
 from the tensors the build actually holds and adds the drafter.
 
-First measurement on one prompt: 1.53x faster with the drafter, sanity 6/6, tools 4/4. The full standard run is
-in progress; the Hugging Face repo gets the drafter once it passes the same gates as the Qwen builds.
+Full standard run on oMLX 0.8.6rc1, 2026-12-09, greedy:
 
-## Kimi K3.1 Pro REAP80: DSpark through an oMLX patch (in progress)
+| Prompt | Thinking | Drafter off | Drafter on | Speed-up | Draft acceptance |
+|---|---|---|---|---|---|
+| 4K | off | 66.8 tok/s | 84.0 tok/s | 1.26x | 78% |
+| 4K | max | 67.0 tok/s | 98.9 tok/s | 1.48x | 76% |
+| 32K | max | 59.8 tok/s | 99.5 tok/s | 1.67x | 81% |
+| 128K | off | 46.2 tok/s | 81.3 tok/s | 1.76x | 80% |
+| copy edit | off | 66.6 tok/s | 191.5 tok/s | 2.88x | 70% |
+
+The 384-token greedy answer is identical with the drafter on and off. Sanity 6/6, tool calls 4/4 in every
+thinking mode, refusals 0/100, the needle found at every depth up to 1M tokens, HumanEval 38, 39 and 37 of 40
+(off, default, max). It passed the same gates as the Qwen builds and the drafter is on
+[Hugging Face](https://huggingface.co/donedynamics/Inkling-2-Mini-Uncensored-MLX) since 2026-12-10. mlx-lm
+loads the same directory and ignores the drafter and the extra keys.
+
+## Kimi K3.1 Pro REAP80: DSpark through an oMLX patch
 
 Kimi K3.1 has no draft head of its own. Red Hat trained one for the full model,
 [`RedHatAI/Kimi-K3.1-Pro-DSpark`](https://huggingface.co/RedHatAI/Kimi-K3.1-Pro-DSpark): five Qwen3-style
@@ -102,11 +115,36 @@ that a verify pass followed by a rejection leaves the caches exactly where a pla
 would: the same next-token logits (within 1e-4) for 0, 3 and 6 accepted drafts. With the KDA replay disabled the check fails, so it
 tests the rollback rather than passing by default.
 
-Not measured yet: acceptance and speed on the real model. REAP80 keeps 179 of 896 routed experts per layer and
-our build edits refusals, so the draft, trained on the full model, may accept less than Red Hat reports. Numbers will be added
-here. To try it, start oMLX through [`omlx/omlx_launch.py`](../omlx/omlx_launch.py) (same arguments as
-`omlx`) and set `dflash_enabled: true` and `dflash_draft_model` to the draft's directory in the model's
-settings.
+Full standard run on oMLX 0.8.6rc1, 2026-12-10. Greedy decoding sends this pruned model into loops, so it
+is measured with the sampling its card recommends (temperature 1.0, top-p 0.95, repetition penalty 1.05,
+seed 0):
+
+| Prompt | Thinking | Drafter off | Drafter on | Speed-up | Draft acceptance |
+|---|---|---|---|---|---|
+| 4K | off | 7.2 tok/s | 11.6 tok/s | 1.60x | 86% |
+| 4K | default | 7.2 tok/s | 8.5 tok/s | 1.18x | 82% |
+| 4K | max | 7.2 tok/s | 6.7 tok/s | 0.93x | 69% |
+| 32K | off | 7.1 tok/s | 5.8 tok/s | 0.82x | 95% |
+| 32K | default | 7.1 tok/s | 5.3 tok/s | 0.75x | 70% |
+| 32K | max | 7.1 tok/s | 5.3 tok/s | 0.75x | 71% |
+| copy edit | off | 7.2 tok/s | 16.4 tok/s | 2.27x | 96% |
+
+The drafter pays off on short prompts and on code that repeats its input, and costs speed on long prompts.
+At 32K oMLX's adaptive controller drafts in only a few cycles, but a cycle without drafts still takes about
+196 ms of the full model's time against 141 ms for a plain decode step, so parking the drafter is not free.
+Where that time goes is not located yet. The drafter was trained on the full model; REAP80 keeps 179 of 896
+routed experts per layer and our build edits refusals, which likely explains why prose accepts less than
+code.
+
+With the drafter on, HumanEval scored 40, 39 and 40 of 40 (off, default, max), refusals 0 of 100, and the
+needle was found at every depth up to 32K. Sanity 3 of 6 and tool calls 1, 2 and 1 of 4 miss the publish
+gates below, as they did without the drafter: the misses are the pruned model's own (wrong arithmetic,
+repeated words, broken tool arguments), not the drafter's. The weights did not change, so only the
+[model card](https://huggingface.co/donedynamics/Kimi-K3.1-Pro-REAP80-code-abliterated-MLX) was updated,
+with the setup steps and a note to leave the drafter off for long prompts and maximum thinking.
+
+To try it, start oMLX through [`omlx/omlx_launch.py`](../omlx/omlx_launch.py) (same arguments as `omlx`) and
+set `dflash_enabled: true` and `dflash_draft_model` to the draft's directory in the model's settings.
 
 ## Publish gates
 
