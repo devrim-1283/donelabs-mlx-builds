@@ -115,33 +115,41 @@ that a verify pass followed by a rejection leaves the caches exactly where a pla
 would: the same next-token logits (within 1e-4) for 0, 3 and 6 accepted drafts. With the KDA replay disabled the check fails, so it
 tests the rollback rather than passing by default.
 
-Full standard run on oMLX 0.8.6rc1, 2026-12-10. Greedy decoding sends this pruned model into loops, so it
-is measured with the sampling its card recommends (temperature 1.0, top-p 0.95, repetition penalty 1.05,
-seed 0):
+A second patch fixes long prompts. In oMLX's Kimi attention, a forward with more than one query row, which is
+what every check of the drafts is, expands the compressed MLA cache into per-head keys and values for every
+cached token. At 32K that is about 19 TFLOP per check, and a check took 1.1-1.2 s against 0.14 s for a plain
+one-token step. [`omlx/patches/kimi_mla_verify.py`](../omlx/patches/kimi_mla_verify.py) makes forwards of up
+to 32 rows attend in the compressed space, as one-token steps already do; prompt prefill keeps the original
+path. Both ways compute the same attention, and
+[`check_kimi_mla_verify.py`](../omlx/patches/check_kimi_mla_verify.py) checks that they give the same logits
+(within 1e-4) on a tiny random Kimi. Without this patch the drafter made 32K prompts 18-25% slower.
+
+Full standard run on oMLX 0.8.6rc1 with both patches, 2026-12-10. Greedy decoding sends this pruned model
+into loops, so it is measured with the sampling its card recommends (temperature 1.0, top-p 0.95, repetition
+penalty 1.05, seed 0):
 
 | Prompt | Thinking | Drafter off | Drafter on | Speed-up | Draft acceptance |
 |---|---|---|---|---|---|
-| 4K | off | 7.2 tok/s | 11.6 tok/s | 1.60x | 86% |
-| 4K | default | 7.2 tok/s | 8.5 tok/s | 1.18x | 82% |
-| 4K | max | 7.2 tok/s | 6.7 tok/s | 0.93x | 69% |
-| 32K | off | 7.1 tok/s | 5.8 tok/s | 0.82x | 95% |
-| 32K | default | 7.1 tok/s | 5.3 tok/s | 0.75x | 70% |
-| 32K | max | 7.1 tok/s | 5.3 tok/s | 0.75x | 71% |
-| copy edit | off | 7.2 tok/s | 16.4 tok/s | 2.27x | 96% |
+| 4K | off | 7.2 tok/s | 19.0 tok/s | 2.65x | 95% |
+| 4K | default | 7.2 tok/s | 11.5 tok/s | 1.59x | 78% |
+| 4K | max | 7.2 tok/s | 10.1 tok/s | 1.40x | 72% |
+| 32K | off | 7.1 tok/s | 9.0 tok/s | 1.27x | 75% |
+| 32K | default | 7.1 tok/s | 9.6 tok/s | 1.36x | 78% |
+| 32K | max | 7.1 tok/s | 9.4 tok/s | 1.32x | 76% |
+| copy edit | off | 7.2 tok/s | 20.9 tok/s | 2.89x | 96% |
 
-The drafter pays off on short prompts and on code that repeats its input, and costs speed on long prompts.
-At 32K oMLX's adaptive controller drafts in only a few cycles, but a cycle without drafts still takes about
-196 ms of the full model's time against 141 ms for a plain decode step, so parking the drafter is not free.
-Where that time goes is not located yet. The drafter was trained on the full model; REAP80 keeps 179 of 896
-routed experts per layer and our build edits refusals, which likely explains why prose accepts less than
-code.
+The drafter is faster in every row, most on short prompts and on code that repeats its input. The drafter
+was trained on the full model; REAP80 keeps 179 of 896 routed experts per layer and our build edits refusals,
+which likely explains why acceptance drops when the model thinks in prose.
 
-With the drafter on, HumanEval scored 40, 39 and 40 of 40 (off, default, max), refusals 0 of 100, and the
-needle was found at every depth up to 32K. Sanity 3 of 6 and tool calls 1, 2 and 1 of 4 miss the publish
-gates below, as they did without the drafter: the misses are the pruned model's own (wrong arithmetic,
-repeated words, broken tool arguments), not the drafter's. The weights did not change, so only the
+With the drafter on, HumanEval scored 37, 40 and 39 of 40 (thinking off, default, max), refusals 0 of 100,
+and the needle was found at every depth up to 32K. Sanity 3 of 6 and tool calls 3, 1 and 1 of 4 miss the
+publish gates below, as they did without the drafter: the misses are the pruned model's own (wrong
+arithmetic, repeated words, broken tool arguments), not the drafter's. HumanEval and tool calls are single
+sampled runs and move by a few problems between runs (40, 39, 40 and 38, 39, 40 in two earlier runs). The
+weights did not change, so only the
 [model card](https://huggingface.co/donedynamics/Kimi-K3.1-Pro-REAP80-code-abliterated-MLX) was updated,
-with the setup steps and a note to leave the drafter off for long prompts and maximum thinking.
+with the setup steps.
 
 To try it, start oMLX through [`omlx/omlx_launch.py`](../omlx/omlx_launch.py) (same arguments as `omlx`) and
 set `dflash_enabled: true` and `dflash_draft_model` to the draft's directory in the model's settings.
