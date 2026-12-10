@@ -33,8 +33,8 @@ and about 61 tok/s.
 **Our own refusal edit, measured with thinking on and off.** DD-Uncensored reads the refusal
 directions from the stock model (difference of means over the four residual streams, thinking off
 and on, rank-2 basis per layer), removes them from the residual writers of layers 8-33 at strength
-1.75, and was searched against a first-token KL budget on harmless prompts. Method and search in
-[`abliterate_qwen4.py`](scripts/abliterate_qwen4.py) and any DD model card.
+1.75, and was searched against a first-token KL budget on harmless prompts. The method and the search
+results are on any DD model card; the editing script is not published.
 
 100 prompts from mlabonne/harmful_behaviors (test split, not used to find the edit), greedy,
 phrase-match refusal; five harmless prompts answered by every build:
@@ -124,7 +124,6 @@ and mlx-vlm load the same checkpoints and ignore the head.
 | [`eval_qwen4.py`](scripts/eval_qwen4.py) | Perplexity, speed at 64 / 4K / 16K tokens, six sanity prompts, vision check |
 | [`eval_refusal.py`](scripts/eval_refusal.py) | The 30-prompt refusal set |
 | [`eval_harmful100.py`](scripts/eval_harmful100.py) | 100 harmful_behaviors prompts plus 5 harmless, thinking off or on; stores indices only |
-| [`abliterate_qwen4.py`](scripts/abliterate_qwen4.py) | DD-Uncensored: refusal directions, strength search against KL, and the HF-weight edit |
 | [`build_cards.py`](scripts/build_cards.py) | Writes every model card from the JSON in [`results/`](results/) |
 | [`verify_model.py`](scripts/verify_model.py) | Checks shards, headers and vision tower of a converted dir |
 | [`mtp/to_runtime_layout_mtp.py`](scripts/mtp/to_runtime_layout_mtp.py) | Qwen4: rewrite a build into oMLX's runtime layout and add the MTP head, optionally quantized |
