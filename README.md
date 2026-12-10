@@ -130,6 +130,7 @@ and mlx-vlm load the same checkpoints and ignore the head.
 | [`mtp/add_mtp_qwen38.py`](scripts/mtp/add_mtp_qwen38.py) | Qwen3.8: add the MTP head as one extra shard |
 | [`mtp/add_dspark_inkling.py`](scripts/mtp/add_dspark_inkling.py) | Inkling 2: add the DSpark drafter and the expert-format keys oMLX needs |
 | [`omlx/patches/kimi_dspark.py`](omlx/patches/kimi_dspark.py) | oMLX patch: Kimi K3.1 as a DSpark target, with KDA rollback; [`omlx_launch.py`](omlx/omlx_launch.py) starts oMLX with it |
+| [`omlx/patches/kimi_mla_verify.py`](omlx/patches/kimi_mla_verify.py) | oMLX patch: Kimi K3.1 verify forwards attend in MLA's latent space, so drafting stays cheap on long prompts |
 
 ## Things that bit us
 
