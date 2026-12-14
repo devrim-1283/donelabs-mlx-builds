@@ -3,7 +3,7 @@
 Every build of ours whose base model has a draft head now ships with that head working. The runtime is
 [oMLX](https://github.com/jundot/omlx) 0.8.6rc1, whose Lightning MTP path drafts several tokens and verifies
 them in one forward pass. All numbers: Mac Studio M3 Ultra, 512 GB, greedy decoding, 4K-token prompt,
-thinking off, decode tokens per second with the head off and on, from the full rerun of 2026-12-13/14. The full test standard is in
+thinking off, decode tokens per second with the head off and on, from the full rerun of 2026-12-13/14 (bf16 re-measured at draft depth 5 on 12-14). The full test standard is in
 [`test-standard.md`](test-standard.md).
 
 ## Qwen4-35B-A3B (24 builds)
@@ -13,12 +13,12 @@ Qwen's 2026-12-07 upload) in oMLX's runtime layout.
 
 | Weights | 4bit | 6bit | 8bit | bf16 |
 |---|---|---|---|---|
-| Stock, text | 120 → 216 (1.80x) | 127 → 196 (1.55x) | 113 → 194 (1.71x) | 63 → 107 (1.68x) |
-| Stock, vision | 119 → 198 (1.66x) | 127 → 197 (1.55x) | 113 → 199 (1.76x) | 63 → 120 (1.90x) |
-| Uncensored, text | 120 → 209 (1.74x) | 126 → 196 (1.55x) | 113 → 201 (1.78x) | 64 → 126 (1.98x) |
-| Uncensored, vision | 119 → 205 (1.72x) | 126 → 206 (1.63x) | 113 → 194 (1.72x) | 63 → 119 (1.88x) |
-| DD-Uncensored, text | 117 → 205 (1.76x) | 126 → 197 (1.57x) | 112 → 192 (1.71x) | 64 → 125 (1.96x) |
-| DD-Uncensored, vision | 118 → 186 (1.58x) | 125 → 203 (1.63x) | 113 → 200 (1.76x) | 64 → 108 (1.69x) |
+| Stock, text | 120 → 216 (1.80x) | 127 → 196 (1.55x) | 113 → 194 (1.71x) | 64 → 121 (1.88x) |
+| Stock, vision | 119 → 198 (1.66x) | 127 → 197 (1.55x) | 113 → 199 (1.76x) | 59 → 118 (2.01x) |
+| Uncensored, text | 120 → 209 (1.74x) | 126 → 196 (1.55x) | 113 → 201 (1.78x) | 60 → 130 (2.15x) |
+| Uncensored, vision | 119 → 205 (1.72x) | 126 → 206 (1.63x) | 113 → 194 (1.72x) | 64 → 121 (1.89x) |
+| DD-Uncensored, text | 117 → 205 (1.76x) | 126 → 197 (1.57x) | 112 → 192 (1.71x) | 64 → 123 (1.93x) |
+| DD-Uncensored, vision | 118 → 186 (1.58x) | 125 → 203 (1.63x) | 113 → 200 (1.76x) | 64 → 127 (1.99x) |
 
 Draft acceptance is 85-94%. With the head on, the greedy answer is identical to the answer without it.
 

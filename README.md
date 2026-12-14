@@ -7,7 +7,7 @@ number on the model cards. Weights live on Hugging Face under
 documented in [`docs/qwen3.8-heretic.md`](docs/qwen3.8-heretic.md).
 
 **December 2026: every build drafts.** The Qwen4 and Qwen3.8 repos were updated in place with their MTP heads
-working in oMLX: Qwen4 decodes 1.5-2.0x faster (85-94% of drafts accepted, greedy output unchanged), the
+working in oMLX: Qwen4 decodes 1.5-2.2x faster (85-94% of drafts accepted, greedy output unchanged), the
 dense Qwen3.8 27B 2.7-3.7x. Every build was re-measured by one test standard, last on 2026-12-13/14
 ([`docs/test-standard.md`](docs/test-standard.md)). The same work covers our Inkling 2 Mini and Kimi K3.1
 builds, which need DSpark drafters: a config fix for Inkling (published, 1.26x at 4K and up to 1.76x at 128K)
