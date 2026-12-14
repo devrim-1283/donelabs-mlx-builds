@@ -40,8 +40,9 @@ What it took:
 
   Acceptance does not change, so quantized builds carry a head quantized with the build's bits and group size.
   bf16 builds keep a bf16 head.
-- **Draft depth stays at oMLX's default (3).** A sweep of depths 2-6 on the bf16 and 4-bit builds found
-  nothing better by more than run-to-run noise (2-3%).
+- **Draft depth: 5 for bf16, oMLX's default (3) for the quantized builds.** Two sweeps on the bf16 build
+  (2026-12-08 and 12-14) both put depth 5 ahead of 3 with thinking on (+4.5% and +8.7%), so the bf16 cards set
+  `mtp_adaptive_max_depth = 5`. On the 4-bit build 3 stays best; deeper drafts are about 4% slower.
 
 ## Qwen3.8-27B-heretic (8 builds)
 
