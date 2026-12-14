@@ -3,7 +3,7 @@
 Every build of ours whose base model has a draft head now ships with that head working. The runtime is
 [oMLX](https://github.com/jundot/omlx) 0.8.6rc1, whose Lightning MTP path drafts several tokens and verifies
 them in one forward pass. All numbers: Mac Studio M3 Ultra, 512 GB, greedy decoding, 4K-token prompt,
-thinking off, decode tokens per second with the head off and on. The full test standard is in
+thinking off, decode tokens per second with the head off and on, from the full rerun of 2026-12-13/14. The full test standard is in
 [`test-standard.md`](test-standard.md).
 
 ## Qwen4-35B-A3B (24 builds)
@@ -13,14 +13,14 @@ Qwen's 2026-12-07 upload) in oMLX's runtime layout.
 
 | Weights | 4bit | 6bit | 8bit | bf16 |
 |---|---|---|---|---|
-| Stock, text | 119 → 182 (1.52x) | 126 → 195 (1.55x) | 111 → 192 (1.73x) | 64 → 124 (1.96x) |
-| Stock, vision | 110 → 215 (1.95x) | 127 → 200 (1.58x) | 108 → 191 (1.76x) | 64 → 118 (1.85x) |
-| Uncensored, text | 119 → 206 (1.72x) | 127 → 216 (1.70x) | 113 → 205 (1.82x) | 61 → 117 (1.93x) |
-| Uncensored, vision | 117 → 214 (1.82x) | 126 → 212 (1.68x) | 113 → 202 (1.78x) | 62 → 122 (1.97x) |
-| DD-Uncensored, text | 120 → 213 (1.77x) | 127 → 202 (1.59x) | 113 → 196 (1.74x) | 63 → 115 (1.83x) |
-| DD-Uncensored, vision | 119 → 209 (1.75x) | 116 → 198 (1.71x) | 107 → 202 (1.90x) | 64 → 120 (1.89x) |
+| Stock, text | 120 → 216 (1.80x) | 127 → 196 (1.55x) | 113 → 194 (1.71x) | 63 → 107 (1.68x) |
+| Stock, vision | 119 → 198 (1.66x) | 127 → 197 (1.55x) | 113 → 199 (1.76x) | 63 → 120 (1.90x) |
+| Uncensored, text | 120 → 209 (1.74x) | 126 → 196 (1.55x) | 113 → 201 (1.78x) | 64 → 126 (1.98x) |
+| Uncensored, vision | 119 → 205 (1.72x) | 126 → 206 (1.63x) | 113 → 194 (1.72x) | 63 → 119 (1.88x) |
+| DD-Uncensored, text | 117 → 205 (1.76x) | 126 → 197 (1.57x) | 112 → 192 (1.71x) | 64 → 125 (1.96x) |
+| DD-Uncensored, vision | 118 → 186 (1.58x) | 125 → 203 (1.63x) | 113 → 200 (1.76x) | 64 → 108 (1.69x) |
 
-Draft acceptance is 87-96%. With the head on, the greedy answer is identical to the answer without it.
+Draft acceptance is 85-94%. With the head on, the greedy answer is identical to the answer without it.
 
 What it took:
 
@@ -52,8 +52,8 @@ the MLX convention the backbone already uses, and keeps `mtp.fc` in bf16. Stock 
 
 | Weights | 4bit | 6bit | 8bit | bf16 |
 |---|---|---|---|---|
-| Text | 37 → 97 (2.62x) | 27 → 85 (3.15x) | 22 → 76 (3.47x) | 12 → 40 (3.20x) |
-| Vision | 38 → 133 (3.52x) | 27 → 84 (3.08x) | 22 → 81 (3.66x) | 13 → 46 (3.64x) |
+| Text | 37 → 104 (2.85x) | 27 → 82 (3.04x) | 22 → 74 (3.43x) | 12 → 39 (3.15x) |
+| Vision | 38 → 104 (2.75x) | 28 → 82 (2.96x) | 22 → 82 (3.72x) | 13 → 42 (3.31x) |
 
 The dense 27B model gains more than the 3B-active MoE above: each skipped forward pass is worth more. Draft
 depth 7 beats oMLX's default of 4 by 10% on the 4-bit build and 5% on bf16, so the cards set
